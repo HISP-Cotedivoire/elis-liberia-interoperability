@@ -1,0 +1,17 @@
+{
+  "id": "LR-2026-11-LAB_MONTHLY",
+  "version": 1,
+  "status": "approved",
+  "dataset": "LAB_MONTHLY",
+  "period": "202611",
+  "approved_by": "lab.manager",
+  "approved_at": "2026-12-03T09:12:00+00:00",
+  "values": [
+    {"indicator": "MAL_RDT_TESTED", "stratum": "POSITIVE", "value": 118},
+    {"indicator": "MAL_RDT_TESTED", "stratum": "NEGATIVE", "value": 342},
+    {"indicator": "MAL_MICRO_TESTED", "stratum": "POSITIVE", "value": 41},
+    {"indicator": "MAL_MICRO_TESTED", "stratum": "NEGATIVE", "value": 160},
+    {"indicator": "HB_TESTED", "value": 275},
+    {"indicator": "SAMPLES_REJECTED", "value": 9}
+  ]
+}

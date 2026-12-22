@@ -1,0 +1,16 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+
+# System and Python
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Office files (specification drafts, setup sheets)
+*.docx
+*.xlsx
+~$*

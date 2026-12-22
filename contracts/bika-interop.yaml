@@ -1,0 +1,147 @@
+openapi: 3.0.3
+info:
+  title: Bika LIMS interoperability endpoints
+  version: "1.0"
+  description: |
+    What the liberia.lis add-on has to expose for the interoperability layer (Zato). Zato always opens the
+    connection: laboratories need no inbound access. dev/bika-mock implements this contract for tests.
+
+    Life of a report in Bika:
+
+        draft -> approved -> ready_to_commit -> confirmed -> sent | sent_with_warnings
+                    |               ^               |
+                    +-> retry, failed, parked <-----+
+
+    `approved` and `confirmed` are set by people in Bika, the other states by the status Zato posts.
+    An approved report is frozen: a correction is the same report with `version` + 1, approved again.
+servers:
+  - url: https://{host}/{site}/@@elis-interop
+    variables:
+      host: {default: elis.example.org}
+      site: {default: jfk}
+security:
+  - basic: []
+paths:
+  /config:
+    put:
+      summary: Settings of the site, sent by flow F1 every day
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Config'}
+      responses:
+        '200': {description: Stored}
+        '401': {description: Wrong technical account}
+  /reports:
+    get:
+      summary: Reports waiting for Zato
+      parameters:
+        - name: status
+          in: query
+          required: true
+          schema: {type: string, enum: [approved, confirmed]}
+      responses:
+        '200':
+          description: The reports in this state, an empty list when there is none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reports]
+                properties:
+                  reports:
+                    type: array
+                    items: {$ref: '#/components/schemas/Report'}
+  /reports/{id}/status:
+    post:
+      summary: Outcome of the last step
+      description: |
+        May arrive more than once: the answer is the same. A status about an earlier `version` is logged and does not
+        change the current one. The X-Correlation-ID header carries the transaction id.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Status'}
+      responses:
+        '200': {description: Recorded}
+        '404': {description: No such report}
+components:
+  securitySchemes:
+    basic: {type: http, scheme: basic}
+  schemas:
+    Config:
+      type: object
+      required: [org_unit, mode, datasets]
+      properties:
+        org_unit:
+          type: object
+          properties:
+            code: {type: string}
+            name: {type: string}
+        mode: {type: string, enum: [manual, automatic]}
+        datasets:
+          type: array
+          items:
+            type: object
+            properties:
+              dataset: {type: string, example: LAB_MONTHLY}
+              period_type: {type: string, example: Monthly}
+              indicators:
+                type: array
+                description: What the report must contain, INDICATOR or INDICATOR/STRATUM
+                items: {type: string, example: MAL_RDT_TESTED/POSITIVE}
+    Report:
+      type: object
+      required: [id, version, status, dataset, period, values]
+      properties:
+        id: {type: string, description: Stable for a dataset and period, example: LR-2026-11-LAB_MONTHLY}
+        version: {type: integer, minimum: 1}
+        status: {type: string, enum: [approved, confirmed]}
+        dataset: {type: string, description: A section of datasets.ini}
+        period: {type: string, description: 'DHIS2 format: 202611, 2026Q4, 2026W48'}
+        approved_by: {type: string}
+        approved_at: {type: string, format: date-time}
+        values:
+          type: array
+          description: Counts only, never patient data. Send zeros, leave out what was not measured.
+          items:
+            type: object
+            required: [indicator, value]
+            properties:
+              indicator: {type: string}
+              stratum: {type: string}
+              value: {type: integer, minimum: 0}
+    Status:
+      type: object
+      required: [version, status, transaction_id]
+      properties:
+        version: {type: integer}
+        status: {type: string, enum: [ready_to_commit, retry, sent, sent_with_warnings, failed, parked]}
+        transaction_id: {type: string, format: uuid}
+        message: {type: string, nullable: true, description: What to show to the lab manager}
+        review:
+          type: object
+          nullable: true
+          description: Dry run, to show before the confirmation
+          properties:
+            new: {type: integer}
+            unchanged: {type: integer}
+            corrected: {type: integer, description: Replaces a value eLIS had sent}
+            differences:
+              type: array
+              description: Cells changed in DHIS2 by somebody else
+              items:
+                type: object
+                properties:
+                  cell: {type: string}
+                  dhis2: {type: string}
+                  elis: {type: string}
+            no_longer_reported: {type: array, items: {type: string}}
+            conflicts: {type: array, items: {type: string}}
+            ignored: {type: integer}
+            overwrite: {type: boolean, description: Whether confirming replaces the differences}
+        result: {type: object, nullable: true, description: DHIS2 import summary}

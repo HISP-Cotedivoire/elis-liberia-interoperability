@@ -1,0 +1,41 @@
+# Developer machine only: a local DHIS2 (same version as the HMIS) and a simulated Bika LIMS.
+services:
+  dhis2-db:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_USER: dhis
+      POSTGRES_PASSWORD: dhis-local-only
+      POSTGRES_DB: dhis
+    volumes:
+      - dhis2-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dhis -d dhis"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  dhis2:
+    image: dhis2/core:2.40.4.1
+    depends_on:
+      dhis2-db:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: "-Xms512m -Xmx1500m"
+    volumes:
+      - ./dev/dhis2/dhis.conf:/opt/dhis2/dhis.conf:ro
+    ports:
+      - "127.0.0.1:8085:8080"
+
+  bika-mock:
+    image: python:3.12-alpine
+    command: ["python", "-u", "/app/server.py"]
+    environment:
+      BIKA_USER: ${BIKA_USER}
+      BIKA_PASSWORD: ${BIKA_PASSWORD}
+    volumes:
+      - ./dev/bika-mock:/app:ro
+    ports:
+      - "127.0.0.1:8095:8080"
+
+volumes:
+  dhis2-db-data:

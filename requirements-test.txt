@@ -1,0 +1,4 @@
+pytest>=8
+zato-testing>=4.1
+pg8000>=1.31
+PyYAML>=6

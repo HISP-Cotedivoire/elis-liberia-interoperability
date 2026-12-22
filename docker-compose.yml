@@ -1,0 +1,67 @@
+# eLIS Liberia interoperability layer: Zato and the exchange store.
+# Zato's own database (audit log, dashboard history) is inside its container and starts empty each time.
+# Developer machine: add compose.dev.yml (local DHIS2 and a simulated Bika), see scripts/dev-up.sh.
+name: elis-interop
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: elis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: elis
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U elis -d elis"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  zato:
+    image: ${ZATO_IMAGE:-zatosource/zato-4.1:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      Zato_Env_Name: ${ZATO_ENV_NAME:-Development}
+      Zato_Project_Root: /opt/hot-deploy/elis
+      # Zato only looks into directories with conventional names (api, core, services...): add ours
+      Zato_Hot_Deploy_Pickup_Patterns: elis/**
+      Zato_Dashboard_Password: ${ZATO_DASHBOARD_PASSWORD:?set it in .env}
+      Zato_SSH_Password: ${ZATO_SSH_PASSWORD:?set it in .env}
+      Zato_IDE_Password: ${ZATO_IDE_PASSWORD:?set it in .env}
+      Zato_Metrics_Password: ${ZATO_METRICS_PASSWORD:?set it in .env}
+      # Run the code of the image: by default each start pulls the latest Zato from the Internet
+      Zato_Install_Updates: "False"
+      # Read by zato/config/enmasse/enmasse.yaml
+      Zato_Elis_DB_Password: ${POSTGRES_PASSWORD:?set it in .env}
+      Zato_Elis_Admin_Password: ${ADMIN_API_PASSWORD:?set it in .env}
+      Zato_Elis_Bika_URL: ${BIKA_URL:?set it in .env}
+      Zato_Elis_Bika_User: ${BIKA_USER:?set it in .env}
+      Zato_Elis_Bika_Password: ${BIKA_PASSWORD:?set it in .env}
+      Zato_Elis_DHIS2_URL: ${DHIS2_URL:?set it in .env}
+      Zato_Elis_DHIS2_Token: ${DHIS2_TOKEN:?set it in .env}
+    volumes:
+      - ./zato:/opt/hot-deploy/elis:ro
+      - ./zato/config/enmasse/enmasse.yaml:/opt/hot-deploy/enmasse/enmasse.yaml:ro
+    ports:
+      # Local access only. Put a TLS reverse proxy in front for anything else.
+      - "127.0.0.1:8183:8183"    # dashboard
+      - "127.0.0.1:11223:11223"  # API and /zato/ping
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11223/zato/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+    logging:
+      options:
+        max-size: 100m
+        max-file: "3"
+
+volumes:
+  db-data:

@@ -1,0 +1,142 @@
+# Connections, security and schedule of the interoperability layer.
+# Imported when the container starts. Secrets and addresses come from the environment (.env).
+# Reference: https://zato.io/docs/admin/enmasse-reference.html
+
+security:
+
+  - name: elis.admin
+    type: basic_auth
+    username: elis-admin
+    password: Zato_Enmasse_Env.Zato_Elis_Admin_Password
+    realm: elis-interop
+
+  - name: bika
+    type: basic_auth
+    username: Zato_Enmasse_Env.Zato_Elis_Bika_User
+    password: Zato_Enmasse_Env.Zato_Elis_Bika_Password
+    realm: bika
+
+  - name: dhis2
+    type: bearer_token
+    static_token: Zato_Enmasse_Env.Zato_Elis_DHIS2_Token
+    static_header: Authorization
+    static_prefix: ApiToken
+
+sql:
+
+  - name: elis
+    type: postgresql
+    host: db
+    port: 5432
+    db_name: elis
+    username: elis
+    password: Zato_Enmasse_Env.Zato_Elis_DB_Password
+    pool_size: 10
+
+outgoing_rest:
+
+  # Bika LIMS, one path per operation; {site} is the Bika site id
+  - name: bika.config
+    host: Zato_Enmasse_Env.Zato_Elis_Bika_URL
+    url_path: /{site}/@@elis-interop/config
+    data_format: json
+    security: bika
+    timeout: 30
+
+  - name: bika.reports
+    host: Zato_Enmasse_Env.Zato_Elis_Bika_URL
+    url_path: /{site}/@@elis-interop/reports
+    data_format: json
+    security: bika
+    timeout: 60
+
+  - name: bika.report.status
+    host: Zato_Enmasse_Env.Zato_Elis_Bika_URL
+    url_path: /{site}/@@elis-interop/reports/{report_id}/status
+    data_format: json
+    security: bika
+    timeout: 30
+
+  # DHIS2 Web API
+  - name: dhis2.org-units
+    host: Zato_Enmasse_Env.Zato_Elis_DHIS2_URL
+    url_path: /api/organisationUnits
+    data_format: json
+    security: dhis2
+    timeout: 120
+
+  - name: dhis2.data-sets
+    host: Zato_Enmasse_Env.Zato_Elis_DHIS2_URL
+    url_path: /api/dataSets
+    data_format: json
+    security: dhis2
+    timeout: 60
+
+  - name: dhis2.data-values
+    host: Zato_Enmasse_Env.Zato_Elis_DHIS2_URL
+    url_path: /api/dataValueSets
+    data_format: json
+    security: dhis2
+    timeout: 60
+
+  - name: dhis2.completeness
+    host: Zato_Enmasse_Env.Zato_Elis_DHIS2_URL
+    url_path: /api/completeDataSetRegistrations
+    data_format: json
+    security: dhis2
+    timeout: 60
+
+channel_rest:
+
+  - name: elis.admin.status
+    service: elis.admin.status
+    url_path: /elis/v1/admin/status
+    method: GET
+    data_format: json
+    security: elis.admin
+
+  - name: elis.admin.exchanges
+    service: elis.admin.exchanges
+    url_path: /elis/v1/admin/exchanges
+    method: GET
+    data_format: json
+    security: elis.admin
+
+  - name: elis.admin.replay
+    service: elis.admin.replay
+    url_path: /elis/v1/admin/replay
+    method: POST
+    data_format: json
+    security: elis.admin
+
+  - name: elis.admin.run
+    service: elis.admin.run
+    url_path: /elis/v1/admin/run
+    method: POST
+    data_format: json
+    security: elis.admin
+
+# Times are UTC, which is also Liberia's time.
+# Keep is_active: Zato 4.1 imports a job without it as inactive, whatever its documentation says.
+scheduler:
+
+  - name: elis.F1.metadata-sync
+    service: elis.meta.sync
+    job_type: interval_based
+    is_active: true
+    start_date: '2026-01-01 01:00:00'
+    days: 1
+
+  - name: elis.F2.collect
+    service: elis.aggregate.collect
+    job_type: interval_based
+    is_active: true
+    start_date: '2026-01-01 00:00:00'
+    minutes: 5
+
+  - name: elis.F2.retry
+    service: elis.aggregate.retry
+    job_type: interval_based
+    is_active: true
+    start_date: '2026-01-01 00:00:30'
+    minutes: 1
